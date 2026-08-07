@@ -1,0 +1,997 @@
+from pathlib import Path
+
+html = r'''<!doctype html>
+
+<html lang="en">
+
+<head>
+
+<meta charset="utf-8">
+
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+
+<meta name="theme-color" content="#f4f4ef">
+
+<title>Chores</title>
+
+<style>
+
+:root{
+
+  --bg:#f4f4ef;
+
+  --card:#ffffff;
+
+  --ink:#1d221f;
+
+  --muted:#6d756f;
+
+  --line:#dfe3dd;
+
+  --green:#315f4a;
+
+  --green-soft:#dfece5;
+
+  --amber:#8a5b16;
+
+  --amber-soft:#f5ead5;
+
+  --red:#8d3d37;
+
+  --red-soft:#f5dfdd;
+
+}
+
+*{box-sizing:border-box}
+
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink)}
+
+body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+
+button,input,select{font:inherit}
+
+.app{width:min(820px,100%);margin:auto;padding:22px 16px 56px}
+
+header,.status,.task-top,.task-bottom,.modal-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+
+h1{margin:0;font-size:42px;letter-spacing:-.045em}
+
+.date{color:var(--muted);font-size:14px;margin-top:3px}
+
+.add,.save{
+
+  border:0;border-radius:999px;background:var(--ink);color:white;
+
+  padding:11px 15px;font-weight:700;cursor:pointer
+
+}
+
+.status,.task{
+
+  background:var(--card);
+
+  border:1px solid var(--line);
+
+  border-radius:18px;
+
+  box-shadow:0 8px 26px rgba(20,30,24,.055)
+
+}
+
+.status{padding:19px;margin:18px 0}
+
+.status h2{font-size:28px;letter-spacing:-.03em;margin:0}
+
+.status-copy{color:var(--muted);font-size:14px;margin-top:4px}
+
+.badge{
+
+  min-width:54px;height:54px;border-radius:50%;display:grid;place-items:center;
+
+  background:var(--green-soft);color:var(--green);font-weight:800;font-size:18px
+
+}
+
+.section-title{
+
+  color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.12em;
+
+  margin:18px 0 10px
+
+}
+
+.tasks{display:grid;gap:11px}
+
+.task{padding:18px}
+
+.task.overdue{border-color:#e3b5b1}
+
+.task-name{font-size:20px;font-weight:750;letter-spacing:-.02em}
+
+.meta{color:var(--muted);font-size:14px;margin-top:4px;line-height:1.35}
+
+.bar{height:8px;background:#e9ece8;border-radius:99px;overflow:hidden;margin:14px 0}
+
+.bar > div{height:100%;background:var(--green);border-radius:inherit}
+
+.pending .bar > div,.due .bar > div{background:var(--amber)}
+
+.overdue .bar > div{background:var(--red)}
+
+.task-bottom{font-size:12px;color:var(--muted);flex-wrap:wrap}
+
+.stats{display:flex;gap:13px;flex-wrap:wrap}
+
+.edit{border:0;background:none;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+
+.switch{position:relative;width:64px;height:34px;flex:0 0 auto}
+
+.switch input{opacity:0;width:0;height:0}
+
+.switch span{position:absolute;inset:0;background:#cfd4cf;border-radius:99px;cursor:pointer}
+
+.switch span:before{
+
+  content:"";position:absolute;width:26px;height:26px;left:4px;top:4px;background:white;
+
+  border-radius:50%;box-shadow:0 2px 6px #0002;transition:.18s
+
+}
+
+.switch input:checked+span{background:var(--green)}
+
+.switch input:checked+span:before{transform:translateX(30px)}
+
+.empty{padding:34px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:18px}
+
+dialog{
+
+  width:min(520px,calc(100% - 24px));border:0;border-radius:20px;padding:0;
+
+  box-shadow:0 25px 80px #0004
+
+}
+
+dialog::backdrop{background:#0004;backdrop-filter:blur(2px)}
+
+.modal{padding:21px}
+
+.modal h2{margin:0 0 16px;font-size:25px}
+
+.field{display:grid;gap:6px;margin:12px 0}
+
+.field label{font-size:13px;color:var(--muted);font-weight:700}
+
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:11px;background:white;color:var(--ink)}
+
+.fine{font-size:12px;color:var(--muted);line-height:1.45;margin:10px 0 0}
+
+.modal-actions{margin-top:18px}
+
+.right-actions{display:flex;gap:8px}
+
+.ghost,.delete{
+
+  border:1px solid var(--line);border-radius:999px;padding:10px 13px;background:white;cursor:pointer
+
+}
+
+.delete{color:var(--red)}
+
+@media(max-width:520px){
+
+  h1{font-size:36px}
+
+  .pair{grid-template-columns:1fr}
+
+  .status{align-items:flex-start}
+
+}
+
+</style>
+
+</head>
+
+<body>
+
+<main class="app">
+
+  <header>
+
+    <div>
+
+      <h1>Chores</h1>
+
+      <div class="date" id="date"></div>
+
+    </div>
+
+    <button class="add" id="addBtn">＋ Add task</button>
+
+  </header>
+
+  <section class="status" aria-live="polite">
+
+    <div>
+
+      <h2 id="statusTitle">No tasks due</h2>
+
+      <div class="status-copy" id="statusCopy">The field is clear.</div>
+
+    </div>
+
+    <div class="badge" id="statusBadge">✓</div>
+
+  </section>
+
+  <div class="section-title">Your tasks</div>
+
+  <section class="tasks" id="taskList"></section>
+
+</main>
+
+<dialog id="taskDialog">
+
+  <form class="modal" id="taskForm">
+
+    <h2 id="dialogTitle">Add task</h2>
+
+    <input type="hidden" id="taskId">
+
+    <div class="field">
+
+      <label for="taskName">Task</label>
+
+      <input id="taskName" maxlength="80" required placeholder="e.g. Laundry">
+
+    </div>
+
+    <div class="pair">
+
+      <div class="field">
+
+        <label for="intervalValue">Reset after</label>
+
+        <input id="intervalValue" type="number" min=".25" step=".25" value="1" required>
+
+      </div>
+
+      <div class="field">
+
+        <label for="intervalUnit">Unit</label>
+
+        <select id="intervalUnit">
+
+          <option value="hours">Hours</option>
+
+          <option value="days" selected>Days</option>
+
+          <option value="weeks">Weeks</option>
+
+        </select>
+
+      </div>
+
+    </div>
+
+    <div class="field">
+
+      <label for="recurrenceMode">Recurrence</label>
+
+      <select id="recurrenceMode">
+
+        <option value="scheduled">Scheduled — keep established cadence</option>
+
+        <option value="since_completion">Since completion — restart when done</option>
+
+      </select>
+
+    </div>
+
+    <div class="pair">
+
+      <div class="field">
+
+        <label for="leadValue">Reset to Pending</label>
+
+        <input id="leadValue" type="number" min="0" step=".25" value="6">
+
+      </div>
+
+      <div class="field">
+
+        <label for="leadUnit">Unit</label>
+
+        <select id="leadUnit">
+
+          <option value="hours" selected>Hours</option>
+
+          <option value="days">Days</option>
+
+          <option value="weeks">Weeks</option>
+
+        </select>
+
+      </div>
+
+    </div>
+
+    <div class="pair">
+
+      <div class="field">
+
+        <label for="graceValue">Grace period</label>
+
+        <input id="graceValue" type="number" min="0" step=".25" value="6">
+
+      </div>
+
+      <div class="field">
+
+        <label for="graceUnit">Unit</label>
+
+        <select id="graceUnit">
+
+          <option value="hours" selected>Hours</option>
+
+          <option value="days">Days</option>
+
+          <option value="weeks">Weeks</option>
+
+        </select>
+
+      </div>
+
+    </div>
+
+    <p class="fine">
+
+      Done → Pending when the lead window opens → Due at the scheduled time → Overdue after grace.
+
+      Scheduled tasks keep their cadence even when you complete them early.
+
+    </p>
+
+    <div class="modal-actions">
+
+      <button type="button" class="delete" id="deleteBtn" hidden>Delete</button>
+
+      <div class="right-actions">
+
+        <button type="button" class="ghost" id="cancelBtn">Cancel</button>
+
+        <button class="save">Save</button>
+
+      </div>
+
+    </div>
+
+  </form>
+
+</dialog>
+
+<script>
+
+const STORAGE_KEY = "chores2-v1";
+
+const MS = { hours: 3600000, days: 86400000, weeks: 604800000 };
+
+const $ = id => document.getElementById(id);
+
+const uid = () => crypto.randomUUID();
+
+function createTask(name, intervalValue, intervalUnit, leadValue, leadUnit, graceValue, graceUnit, recurrenceMode="scheduled"){
+
+  return {
+
+    id: uid(),
+
+    name,
+
+    intervalValue,
+
+    intervalUnit,
+
+    intervalMs: intervalValue * MS[intervalUnit],
+
+    leadValue,
+
+    leadUnit,
+
+    leadMs: leadValue * MS[leadUnit],
+
+    graceValue,
+
+    graceUnit,
+
+    graceMs: graceValue * MS[graceUnit],
+
+    recurrenceMode,
+
+    dueAt: null,
+
+    forcedPending: true,
+
+    currentStreak: 0,
+
+    bestStreak: 0,
+
+    totalCompletions: 0,
+
+    createdAt: Date.now()
+
+  };
+
+}
+
+let state = loadState();
+
+function loadState(){
+
+  try{
+
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
+
+    if(parsed && Array.isArray(parsed.tasks)) return parsed;
+
+  }catch(e){}
+
+  return {
+
+    tasks: [
+
+      createTask("Shave", 1, "days", 8, "hours", 6, "hours", "scheduled"),
+
+      createTask("Laundry", 1, "weeks", 2, "days", 1, "days", "scheduled"),
+
+      createTask("Wash hair", 3, "days", 1, "days", 12, "hours", "scheduled"),
+
+      createTask("Trim fingernails", 2, "weeks", 3, "days", 2, "days", "scheduled")
+
+    ]
+
+  };
+
+}
+
+function saveState(){
+
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+}
+
+function status(task, now=Date.now()){
+
+  if(task.dueAt == null){
+
+    return {state:"pending", progress:0, ms:0};
+
+  }
+
+  const pendingAt = task.dueAt - task.leadMs;
+
+  const overdueAt = task.dueAt + task.graceMs;
+
+  if(task.forcedPending){
+
+    if(now >= overdueAt) return {state:"overdue", progress:0, ms:now-overdueAt};
+
+    if(now >= task.dueAt) return {
+
+      state:"due",
+
+      progress: task.graceMs ? Math.max(0,1-(now-task.dueAt)/task.graceMs) : 0,
+
+      ms: overdueAt-now
+
+    };
+
+    return {
+
+      state:"pending",
+
+      progress: task.leadMs ? Math.max(0,Math.min(1,(task.dueAt-now)/task.leadMs)) : 0,
+
+      ms: task.dueAt-now
+
+    };
+
+  }
+
+  if(now < pendingAt){
+
+    const cycleStart = task.dueAt - task.intervalMs;
+
+    const denom = Math.max(1, pendingAt-cycleStart);
+
+    return {
+
+      state:"done",
+
+      progress: Math.max(0,Math.min(1,1-(now-cycleStart)/denom)),
+
+      ms: pendingAt-now
+
+    };
+
+  }
+
+  if(now < task.dueAt){
+
+    return {
+
+      state:"pending",
+
+      progress: task.leadMs ? Math.max(0,(task.dueAt-now)/task.leadMs) : 0,
+
+      ms: task.dueAt-now
+
+    };
+
+  }
+
+  if(now < overdueAt){
+
+    return {
+
+      state:"due",
+
+      progress: task.graceMs ? Math.max(0,1-(now-task.dueAt)/task.graceMs) : 0,
+
+      ms: overdueAt-now
+
+    };
+
+  }
+
+  return {state:"overdue", progress:0, ms:now-overdueAt};
+
+}
+
+function markDone(task){
+
+  const before = status(task).state;
+
+  const now = Date.now();
+
+  if(task.recurrenceMode === "since_completion"){
+
+    task.dueAt = now + task.intervalMs;
+
+  }else{
+
+    if(task.dueAt == null){
+
+      task.dueAt = now + task.intervalMs;
+
+    }else{
+
+      task.dueAt += task.intervalMs;
+
+      while(task.dueAt <= now){
+
+        task.dueAt += task.intervalMs;
+
+      }
+
+    }
+
+  }
+
+  task.forcedPending = false;
+
+  task.totalCompletions += 1;
+
+  task.currentStreak = before === "overdue" ? 1 : task.currentStreak + 1;
+
+  task.bestStreak = Math.max(task.bestStreak, task.currentStreak);
+
+  saveState();
+
+  render();
+
+}
+
+function markPending(task){
+
+  task.forcedPending = true;
+
+  saveState();
+
+  render();
+
+}
+
+function fmtDuration(ms){
+
+  const a = Math.abs(ms);
+
+  const hours = a / MS.hours;
+
+  const days = a / MS.days;
+
+  if(hours < 1) return Math.max(1,Math.round(a/60000)) + " min";
+
+  if(hours < 24) return Math.round(hours) + " hr";
+
+  if(days < 14){
+
+    const n = Math.round(days);
+
+    return n + " day" + (n===1 ? "" : "s");
+
+  }
+
+  const w = Math.round(days/7);
+
+  return w + " week" + (w===1 ? "" : "s");
+
+}
+
+function description(task){
+
+  const s = status(task);
+
+  if(task.dueAt == null) return "Pending — not yet completed";
+
+  if(s.state === "done") return "Done · pending in " + fmtDuration(s.ms);
+
+  if(s.state === "pending") return "Pending · due in " + fmtDuration(s.ms);
+
+  if(s.state === "due") return "Due now · grace ends in " + fmtDuration(s.ms);
+
+  return "Overdue by " + fmtDuration(s.ms);
+
+}
+
+function escapeHtml(text){
+
+  return text.replace(/[&<>"']/g, c => ({
+
+    "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#039;"
+
+  }[c]));
+
+}
+
+function render(){
+
+  $("date").textContent = new Intl.DateTimeFormat(undefined,{
+
+    weekday:"long",month:"long",day:"numeric"
+
+  }).format(new Date());
+
+  const list = $("taskList");
+
+  list.innerHTML = "";
+
+  const rank = {overdue:0,due:1,pending:2,done:3};
+
+  const tasks = [...state.tasks].sort((a,b)=>{
+
+    const sa = status(a), sb = status(b);
+
+    if(rank[sa.state] !== rank[sb.state]) return rank[sa.state]-rank[sb.state];
+
+    return a.createdAt-b.createdAt;
+
+  });
+
+  if(!tasks.length){
+
+    list.innerHTML = '<div class="empty">No tasks yet.</div>';
+
+  }
+
+  for(const task of tasks){
+
+    const s = status(task);
+
+    const card = document.createElement("article");
+
+    card.className = "task " + s.state;
+
+    card.innerHTML = `
+
+      <div class="task-top">
+
+        <div>
+
+          <div class="task-name">${escapeHtml(task.name)}</div>
+
+          <div class="meta">${description(task)}</div>
+
+        </div>
+
+        <label class="switch">
+
+          <input type="checkbox" ${s.state==="done" ? "checked" : ""}>
+
+          <span></span>
+
+        </label>
+
+      </div>
+
+      <div class="bar"><div style="width:${Math.round(Math.max(0,Math.min(1,s.progress))*100)}%"></div></div>
+
+      <div class="task-bottom">
+
+        <div class="stats">
+
+          <span>Streak ${task.currentStreak}</span>
+
+          <span>Best ${task.bestStreak}</span>
+
+          <span>Total ${task.totalCompletions}</span>
+
+        </div>
+
+        <button class="edit">Edit</button>
+
+      </div>
+
+    `;
+
+    card.querySelector("input").addEventListener("change", e=>{
+
+      if(e.target.checked) markDone(task);
+
+      else markPending(task);
+
+    });
+
+    card.querySelector(".edit").addEventListener("click", ()=>openEdit(task));
+
+    list.appendChild(card);
+
+  }
+
+  updateSummary();
+
+}
+
+function updateSummary(){
+
+  const states = state.tasks.map(t=>status(t).state);
+
+  const overdue = states.filter(x=>x==="overdue").length;
+
+  const due = states.filter(x=>x==="due").length;
+
+  const pending = states.filter(x=>x==="pending").length;
+
+  if(overdue){
+
+    $("statusTitle").textContent = overdue + " task" + (overdue===1?"":"s") + " overdue";
+
+    $("statusCopy").textContent = (due+pending)
+
+      ? (due+pending) + " more waiting."
+
+      : "Nothing else is waiting.";
+
+    $("statusBadge").textContent = overdue;
+
+    $("statusBadge").style.background = "var(--red-soft)";
+
+    $("statusBadge").style.color = "var(--red)";
+
+  }else if(due){
+
+    $("statusTitle").textContent = due + " task" + (due===1?"":"s") + " due";
+
+    $("statusCopy").textContent = pending
+
+      ? pending + " more pending."
+
+      : "Nothing is overdue.";
+
+    $("statusBadge").textContent = due;
+
+    $("statusBadge").style.background = "var(--amber-soft)";
+
+    $("statusBadge").style.color = "var(--amber)";
+
+  }else{
+
+    $("statusTitle").textContent = "No tasks due";
+
+    $("statusCopy").textContent = pending
+
+      ? pending + " task" + (pending===1?" is":"s are") + " pending."
+
+      : "The field is clear.";
+
+    $("statusBadge").textContent = "✓";
+
+    $("statusBadge").style.background = "var(--green-soft)";
+
+    $("statusBadge").style.color = "var(--green)";
+
+  }
+
+}
+
+const dialog = $("taskDialog");
+
+const form = $("taskForm");
+
+$("addBtn").addEventListener("click", ()=>{
+
+  form.reset();
+
+  $("taskId").value = "";
+
+  $("dialogTitle").textContent = "Add task";
+
+  $("intervalValue").value = 1;
+
+  $("intervalUnit").value = "days";
+
+  $("recurrenceMode").value = "scheduled";
+
+  $("leadValue").value = 6;
+
+  $("leadUnit").value = "hours";
+
+  $("graceValue").value = 6;
+
+  $("graceUnit").value = "hours";
+
+  $("deleteBtn").hidden = true;
+
+  dialog.showModal();
+
+});
+
+$("cancelBtn").addEventListener("click", ()=>dialog.close());
+
+function openEdit(task){
+
+  $("taskId").value = task.id;
+
+  $("dialogTitle").textContent = "Edit task";
+
+  $("taskName").value = task.name;
+
+  $("intervalValue").value = task.intervalValue;
+
+  $("intervalUnit").value = task.intervalUnit;
+
+  $("recurrenceMode").value = task.recurrenceMode;
+
+  $("leadValue").value = task.leadValue;
+
+  $("leadUnit").value = task.leadUnit;
+
+  $("graceValue").value = task.graceValue;
+
+  $("graceUnit").value = task.graceUnit;
+
+  $("deleteBtn").hidden = false;
+
+  dialog.showModal();
+
+}
+
+form.addEventListener("submit", e=>{
+
+  e.preventDefault();
+
+  const id = $("taskId").value;
+
+  const name = $("taskName").value.trim();
+
+  const intervalValue = Number($("intervalValue").value);
+
+  const intervalUnit = $("intervalUnit").value;
+
+  const recurrenceMode = $("recurrenceMode").value;
+
+  const leadValue = Number($("leadValue").value);
+
+  const leadUnit = $("leadUnit").value;
+
+  const graceValue = Number($("graceValue").value);
+
+  const graceUnit = $("graceUnit").value;
+
+  if(!name || intervalValue <= 0 || leadValue < 0 || graceValue < 0) return;
+
+  if(id){
+
+    const task = state.tasks.find(t=>t.id===id);
+
+    Object.assign(task,{
+
+      name,
+
+      intervalValue,
+
+      intervalUnit,
+
+      intervalMs: intervalValue*MS[intervalUnit],
+
+      recurrenceMode,
+
+      leadValue,
+
+      leadUnit,
+
+      leadMs: leadValue*MS[leadUnit],
+
+      graceValue,
+
+      graceUnit,
+
+      graceMs: graceValue*MS[graceUnit]
+
+    });
+
+  }else{
+
+    state.tasks.push(createTask(
+
+      name,intervalValue,intervalUnit,
+
+      leadValue,leadUnit,
+
+      graceValue,graceUnit,
+
+      recurrenceMode
+
+    ));
+
+  }
+
+  saveState();
+
+  dialog.close();
+
+  render();
+
+});
+
+$("deleteBtn").addEventListener("click", ()=>{
+
+  const id = $("taskId").value;
+
+  const task = state.tasks.find(t=>t.id===id);
+
+  if(task && confirm(`Delete "${task.name}"?`)){
+
+    state.tasks = state.tasks.filter(t=>t.id!==id);
+
+    saveState();
+
+    dialog.close();
+
+    render();
+
+  }
+
+});
+
+saveState();
+
+render();
+
+setInterval(render,60000);
+
+</script>
+
+</body>
+
+</html>
+
+'''
+
+path = Path("/mnt/data/chores2-index.html")
+
+path.write_text(html)
+
+print(f"Created {path}")
